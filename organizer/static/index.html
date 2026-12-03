@@ -7,6 +7,9 @@
   <title>Family Faces · Photo Face Organizer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/guided.js" defer></script>
+  <script src="/regroup.js" defer></script>
+  <script src="/photo-review.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -31,8 +34,8 @@
           <div><dt>Photos</dt><dd id="stat-photos">–</dd></div>
           <div><dt>Faces</dt><dd id="stat-faces">–</dd></div>
           <div><dt>People groups</dt><dd id="stat-people">–</dd></div>
-          <div><dt>Photos to review</dt><dd id="stat-unreviewed">–</dd></div>
-          <div><dt>Photos without faces</dt><dd id="stat-no-faces">–</dd></div>
+          <div><dt><a href="#photos-pending">Photos to review</a></dt><dd id="stat-unreviewed">–</dd></div>
+          <div><dt><a href="#photos-empty">Photos without faces</a></dt><dd id="stat-no-faces">–</dd></div>
         </dl>
         <div class="folder" id="current-folder" hidden>
           <span class="folder-label">Photo folder</span>
@@ -62,9 +65,16 @@
       </div>
 
       <section id="people-view" aria-labelledby="people-title">
-        <div class="page-heading">
-          <h1 id="people-title" tabindex="-1">People</h1>
-          <p id="people-intro" hidden>Open a group to review its faces or give it a name.</p>
+        <div class="people-heading">
+          <div class="page-heading">
+            <h1 id="people-title" tabindex="-1">People</h1>
+            <p id="people-intro" hidden>Open a group to review its faces or give it a name.</p>
+          </div>
+          <div class="people-actions">
+            <a class="button button-secondary" id="open-photo-review" href="#photos">Review photos</a>
+            <a class="button button-secondary" id="open-regroup" href="#regroup" aria-haspopup="dialog">Regroup unconfirmed faces</a>
+            <a class="button button-primary" id="open-guided" href="#guided" aria-haspopup="dialog">Guided review</a>
+          </div>
         </div>
         <p class="quiet-state" id="library-loading" role="status">Loading your library…</p>
         <div class="empty-library" id="empty-library" hidden>
@@ -109,6 +119,74 @@
         </div>
       </section>
 
+      <section id="photo-review-view" aria-label="Photo review" hidden>
+        <section id="photo-review-overview" aria-labelledby="photo-review-title">
+          <a class="back-link" href="#people"><span aria-hidden="true">&larr;</span> People</a>
+          <div class="page-heading">
+            <h1 id="photo-review-title" tabindex="-1">Photos</h1>
+          </div>
+          <fieldset class="filters photo-filters" id="photo-review-filters">
+            <legend class="sr-only">Filter photos</legend>
+            <label><input name="photo-filter" type="radio" value="pending" checked><span>Needs review</span></label>
+            <label><input name="photo-filter" type="radio" value="empty"><span>No detected faces</span></label>
+            <label><input name="photo-filter" type="radio" value="ignored"><span>Ignored faces</span></label>
+            <label><input name="photo-filter" type="radio" value="all"><span>All</span></label>
+          </fieldset>
+          <p class="result-count" id="photo-review-count" role="status"></p>
+          <p class="quiet-state" id="photo-review-status" role="status" hidden></p>
+          <p class="page-message is-error" id="photo-review-error" role="alert" hidden></p>
+          <button class="button button-secondary" id="retry-review-photos" type="button" hidden>Reload photos</button>
+          <ul class="contact-sheet" id="photo-review-grid"></ul>
+          <button class="button button-secondary load-more" id="more-review-photos" type="button" hidden>Show more photos</button>
+        </section>
+
+        <section id="review-photo-editor" aria-labelledby="review-photo-title" hidden>
+          <a class="back-link" id="back-to-review-photos" href="#photos"><span aria-hidden="true">&larr;</span> Review photos</a>
+          <div class="page-heading">
+            <h1 id="review-photo-title" tabindex="-1">Review photo</h1>
+            <p id="review-photo-path" hidden></p>
+          </div>
+          <p class="quiet-state" id="review-photo-status" role="status" hidden></p>
+          <p class="page-message" id="review-photo-feedback" role="status" hidden></p>
+          <p class="page-message is-error" id="review-photo-error" role="alert" hidden></p>
+          <button class="button button-secondary" id="retry-review-photo" type="button" hidden>Reload photo</button>
+          <div class="photo-editor-layout" id="review-photo-content" hidden>
+            <div class="photo-stage review-photo-stage">
+              <img id="review-photo-image" alt="">
+              <p id="review-photo-image-error" hidden>This photo could not be displayed.</p>
+            </div>
+            <div class="photo-editor-tools">
+              <div class="photo-check-panel" id="review-photo-check-panel" hidden>
+                <p id="review-photo-check-status"></p>
+                <button class="button button-secondary" id="review-photo-checked" type="button">Mark checked</button>
+              </div>
+              <section class="photo-editor-section" aria-labelledby="review-photo-faces-title">
+                <h2 id="review-photo-faces-title">Faces and tags</h2>
+                <p class="quiet-state" id="review-photo-no-faces" hidden>No faces or tags on this photo.</p>
+                <ul id="review-photo-faces" class="review-photo-faces"></ul>
+              </section>
+              <section class="photo-editor-section" aria-labelledby="photo-tag-title">
+                <h2 id="photo-tag-title">Tag a person</h2>
+                <form class="photo-tag-form" id="photo-tag-existing-form">
+                  <label for="photo-tag-person">Existing group</label>
+                  <div>
+                    <select id="photo-tag-person" required></select>
+                    <button class="button button-secondary" id="photo-tag-existing" type="submit">Attach group</button>
+                  </div>
+                </form>
+                <form class="photo-tag-form" id="photo-tag-new-form">
+                  <label for="photo-tag-name">New name</label>
+                  <div>
+                    <input id="photo-tag-name" type="text" autocomplete="off" required>
+                    <button class="button button-secondary" id="photo-tag-new" type="submit">Create tag</button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          </div>
+        </section>
+      </section>
+
       <section id="person-view" aria-labelledby="person-title" hidden>
         <a class="back-link" href="#people"><span aria-hidden="true">←</span> All people</a>
         <p class="quiet-state" id="person-loading" role="status">Loading this group…</p>
@@ -120,14 +198,49 @@
               <p id="person-counts"></p>
             </div>
             <div class="person-actions">
+              <button class="button button-secondary" id="find-matches" type="button" aria-expanded="false" aria-controls="match-review">Find more matches</button>
+              <button class="button button-secondary" id="open-auto-merge" type="button" aria-haspopup="dialog">Auto-merge suggested</button>
               <button class="button button-secondary" id="open-rename" type="button">Rename</button>
               <button class="button button-secondary" id="open-merge" type="button">Merge groups</button>
               <button class="button button-primary" id="confirm-group" type="button">Confirm group</button>
             </div>
           </div>
+          <section class="match-review" id="match-review" aria-labelledby="matches-title" hidden>
+            <h2 id="matches-title" tabindex="-1">Suggested matches</h2>
+            <p class="match-intro">Compare the faces and select groups that show the same person.</p>
+            <div class="merge-keep match-keep" id="match-keep"></div>
+            <p class="match-notice" id="match-notice" role="alert" hidden></p>
+            <p class="match-error" id="match-error" role="alert" hidden></p>
+            <button class="button button-secondary" id="retry-matches" type="button" hidden>Try again</button>
+            <label class="match-broaden" id="match-broaden" hidden>
+              <input id="include-weaker-matches" type="checkbox">
+              <span>Include weaker matches <small id="weaker-match-count"></small></span>
+            </label>
+            <div class="match-toolbar" id="match-toolbar" hidden>
+              <p id="match-selection" role="status"></p>
+              <button class="button button-primary" id="open-merge-matches" type="button" disabled>Merge selected</button>
+            </div>
+            <p class="result-count" id="match-status" role="status"></p>
+            <ul class="match-grid" id="match-grid"></ul>
+            <nav class="match-pages" id="match-pages" aria-label="Suggested match pages" hidden>
+              <button class="button button-secondary" id="previous-matches" type="button">Previous</button>
+              <span id="match-page"></span>
+              <button class="button button-secondary" id="next-matches" type="button">Next</button>
+            </nav>
+          </section>
           <div class="face-heading">
             <h2>Faces</h2>
-            <p id="review-count"></p>
+            <div class="face-heading-actions">
+              <p id="review-count"></p>
+              <button class="button button-secondary" id="select-faces" type="button" aria-controls="face-selection">Select faces</button>
+            </div>
+          </div>
+          <div class="face-selection match-toolbar" id="face-selection" hidden>
+            <p id="face-selection-count" role="status"></p>
+            <div class="face-selection-actions">
+              <button class="button button-secondary" id="cancel-face-selection" type="button">Cancel</button>
+              <button class="button button-primary" id="open-separate-faces" type="button" aria-haspopup="dialog" disabled>Separate selected</button>
+            </div>
           </div>
           <ul class="contact-sheet face-grid" id="face-grid"></ul>
           <button class="button button-secondary load-more" id="more-faces" type="button" hidden>Show more faces</button>
@@ -135,6 +248,70 @@
       </section>
     </main>
   </div>
+
+  <dialog class="regroup-dialog" id="regroup-dialog" aria-labelledby="regroup-title">
+    <div class="regroup-header">
+      <div class="dialog-heading">
+        <h2 id="regroup-title" tabindex="-1">Regroup unconfirmed faces</h2>
+        <button class="close-button" id="close-regroup" type="button" aria-label="Close regroup preview">&times;</button>
+      </div>
+      <p>Compare faces already in your library with confirmed reference faces.</p>
+    </div>
+    <div class="regroup-body" id="regroup-body">
+      <p class="regroup-status" id="regroup-status" role="status" hidden></p>
+      <p class="regroup-error" id="regroup-error" role="alert" hidden></p>
+      <div id="regroup-preview" hidden>
+        <dl class="regroup-stats">
+          <div><dt>Faces checked</dt><dd id="regroup-examined"></dd></div>
+          <div><dt>Will move</dt><dd id="regroup-move-count"></dd></div>
+          <div><dt>Will stay in place</dt><dd id="regroup-untouched"></dd></div>
+          <div><dt>Reference faces</dt><dd id="regroup-reference-count"></dd></div>
+          <div><dt>Groups with references</dt><dd id="regroup-target-count"></dd></div>
+        </dl>
+        <p id="regroup-instructions" hidden>Uncheck any face you want to leave in its current group.</p>
+        <div id="regroup-destinations"></div>
+      </div>
+      <button class="button button-secondary" id="regroup-retry" type="button" hidden>Reload preview</button>
+    </div>
+    <div class="regroup-footer" id="regroup-footer" hidden>
+      <p id="regroup-selected" role="status"></p>
+      <button class="button button-primary" id="regroup-apply" type="button" disabled>Apply moves</button>
+    </div>
+  </dialog>
+
+  <dialog class="guided-dialog" id="guided-dialog" aria-labelledby="guided-title">
+    <div class="dialog-heading">
+      <h2 id="guided-title" tabindex="-1">Guided review</h2>
+      <button class="close-button" id="close-guided" type="button" aria-label="Close guided review">&times;</button>
+    </div>
+    <p id="guided-feedback" class="guided-feedback" role="status" hidden></p>
+    <p id="guided-status" class="guided-status" role="status" hidden></p>
+    <p id="guided-error" class="guided-error" role="alert" hidden></p>
+    <div class="guided-card" id="guided-card" hidden>
+      <h3 id="guided-question" tabindex="-1"></h3>
+      <div class="guided-comparison">
+        <figure>
+          <div id="guided-query"></div>
+          <figcaption>Face to review</figcaption>
+        </figure>
+        <figure>
+          <div id="guided-reference"></div>
+          <figcaption id="guided-reference-label">Reference</figcaption>
+        </figure>
+      </div>
+      <button id="guided-source-photo" class="guided-photo-link" type="button" aria-haspopup="dialog">View source photo</button>
+      <p id="guided-extra"></p>
+      <div class="guided-answers" role="group" aria-labelledby="guided-question">
+        <button class="button button-secondary" id="guided-no" type="button">No</button>
+        <button class="button button-primary" id="guided-yes" type="button" aria-describedby="guided-extra">Yes</button>
+        <button class="button button-secondary" id="guided-ignore" type="button">Ignore face</button>
+      </div>
+    </div>
+    <div class="guided-footer" id="guided-footer" hidden>
+      <button class="button button-secondary" id="guided-undo" type="button" hidden>Undo last answer</button>
+      <button class="button button-secondary" id="guided-retry" type="button" hidden>Reload review</button>
+    </div>
+  </dialog>
 
   <dialog id="scan-dialog" aria-labelledby="scan-dialog-title">
     <div class="dialog-heading">
@@ -190,6 +367,55 @@
     </form>
   </dialog>
 
+  <dialog id="merge-matches-dialog" aria-labelledby="merge-matches-title">
+    <div class="dialog-heading">
+      <h2 id="merge-matches-title">Merge selected groups?</h2>
+      <button class="close-button" data-close type="button" aria-label="Close merge confirmation">&times;</button>
+    </div>
+    <p id="merge-matches-direction"></p>
+    <ul class="match-confirmation-list" id="merge-matches-list"></ul>
+    <form id="merge-matches-form">
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button" autofocus>Cancel</button>
+        <button class="button button-primary" type="submit">Merge groups</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="auto-merge-dialog" id="auto-merge-dialog" aria-labelledby="auto-merge-title">
+    <header class="auto-merge-header">
+      <div class="dialog-heading">
+        <h2 id="auto-merge-title" tabindex="-1">Auto-merge suggested faces</h2>
+        <button class="close-button" id="close-auto-merge" data-close type="button" aria-label="Close auto-merge review">&times;</button>
+      </div>
+      <div class="auto-merge-context">
+        <div class="merge-keep" id="auto-merge-keep"></div>
+        <div class="auto-tiers" role="group" aria-label="Match strength">
+          <button class="button button-secondary" id="auto-tier-close" type="button" aria-pressed="true">Close matches</button>
+          <button class="button button-secondary" id="auto-tier-weak" type="button" aria-pressed="false">Weaker matches</button>
+        </div>
+      </div>
+      <div class="auto-merge-controls">
+        <div class="auto-merge-summary">
+          <p id="auto-merge-count" role="status"></p>
+          <p class="auto-conflict-count" id="auto-conflict-count" role="status" hidden></p>
+        </div>
+        <div class="auto-merge-actions">
+          <button class="button button-secondary" id="auto-conflicts" type="button" aria-pressed="false" hidden>Show conflicting faces</button>
+          <button class="button button-primary" id="auto-merge-commit" type="button" disabled>Merge included faces</button>
+        </div>
+      </div>
+    </header>
+    <div class="auto-merge-content">
+      <p class="auto-merge-intro">Suggested faces start included. Uncheck any face you want to leave out.</p>
+      <p id="auto-merge-status" role="status"></p>
+      <p class="auto-merge-error" id="auto-merge-error" role="alert" hidden></p>
+      <button class="button button-secondary" id="retry-auto-matches" type="button" hidden>Reload suggestions</button>
+      <ul class="auto-face-grid" id="auto-face-grid" aria-label="Suggested faces"></ul>
+    </div>
+  </dialog>
+
   <dialog id="separate-dialog" aria-labelledby="separate-dialog-title">
     <div class="dialog-heading">
       <h2 id="separate-dialog-title">Separate face</h2>
@@ -206,12 +432,27 @@
     </form>
   </dialog>
 
+  <dialog id="separate-faces-dialog" aria-labelledby="separate-faces-title" aria-describedby="separate-faces-description">
+    <div class="dialog-heading">
+      <h2 id="separate-faces-title">Separate selected faces?</h2>
+      <button class="close-button" data-close type="button" aria-label="Close separation confirmation">&times;</button>
+    </div>
+    <p id="separate-faces-description"></p>
+    <form id="separate-faces-form">
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button" autofocus>Cancel</button>
+        <button class="button button-primary" id="separate-faces-confirm" type="submit">Separate selected</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="undo-dialog" aria-labelledby="undo-dialog-title">
     <div class="dialog-heading">
       <h2 id="undo-dialog-title">Undo last merge</h2>
       <button class="close-button" data-close type="button" aria-label="Close undo dialog">×</button>
     </div>
-    <p>Restore the group from the most recent merge.</p>
+    <p>Restore the earlier face assignments from the most recent merge or regroup.</p>
     <form id="undo-form">
       <p class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">

@@ -23,6 +23,9 @@ ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/guided.js": ("guided.js", "text/javascript; charset=utf-8"),
+    "/regroup.js": ("regroup.js", "text/javascript; charset=utf-8"),
+    "/photo-review.js": ("photo-review.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -66,10 +69,10 @@ class ReviewServer(ThreadingHTTPServer):
                 self.scan_state = {"running": False, "message": message, "error": error}
 
 
-def preview(path):
+def preview(path, max_edge=2048):
     # Send a browser-compatible preview even when the source is HEIC or TIFF.
     with Image.open(path) as source:
-        source.thumbnail((2048, 2048))
+        source.thumbnail((max_edge, max_edge))
         rgb = ImageOps.exif_transpose(source).convert("RGB")
         output = io.BytesIO()
         rgb.save(output, "JPEG", quality=87, exif=b"")
@@ -143,15 +146,23 @@ class Handler(BaseHTTPRequestHandler):
                 library = {"root": str(root) if root else None, "summary": catalog.summary(),
                            "people": catalog.people(), "scan": state}
             self.json(library)
+        elif path == "/api/guided":
+            self.json(catalog.guided_next())
+        elif path == "/api/regroup":
+            self.json(catalog.regroup_preview())
+        elif path == "/api/photo-reviews":
+            self.json({"photos": catalog.photo_reviews()})
+        elif match := re.fullmatch(r"/api/photo-reviews/(\d+)", path):
+            self.json(catalog.photo_review(int(match[1])))
         elif match := re.fullmatch(r"/api/people/(\d+)", path):
             self.json(catalog.person(int(match[1])))
+        elif match := re.fullmatch(r"/api/people/(\d+)/matches", path):
+            self.json({"matches": catalog.matches(int(match[1]))})
         elif match := re.fullmatch(r"/api/faces/(\d+)/thumbnail", path):
             self.send_data(catalog.thumbnail(int(match[1])), "image/jpeg")
-        elif match := re.fullmatch(r"/api/photos/(\d+)", path):
-            photo = catalog.photo_path(int(match[1])).resolve(strict=True)
-            if not catalog.root or not photo.is_relative_to(catalog.root):
-                raise FileNotFoundError
-            self.send_data(preview(photo), "image/jpeg")
+        elif match := re.fullmatch(r"/api/photos/(\d+)(/thumbnail)?", path):
+            photo = catalog.photo_path(int(match[1]))
+            self.send_data(preview(photo, 320 if match[2] else 2048), "image/jpeg")
         elif match := re.fullmatch(r"/api/reports/(people|appearances)\.csv", path):
             self.send_data(report_bytes(catalog, match[1]), "text/csv; charset=utf-8",
                            filename=f"{match[1]}.csv")
@@ -163,7 +174,10 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": "Expected a JSON request."}, 415)
             return
         length = int(self.headers.get("Content-Length", 0))
-        if not 0 < length <= 16384:
+        bulk_routes = {"/api/merge-matches", "/api/merge-suggested-faces", "/api/separate-faces",
+                       "/api/regroup/apply"}
+        max_length = 4 * 1024 * 1024 if path in bulk_routes else 16384
+        if not 0 < length <= max_length:
             raise ValueError("Invalid request size.")
         body = json.loads(self.rfile.read(length))
         if not isinstance(body, dict):
@@ -175,6 +189,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(f"Expected a positive integer for {key}.")
             return value
 
+        def boolean(key):
+            value = body.get(key)
+            if type(value) is not bool:
+                raise ValueError(f"Expected true or false for {key}.")
+            return value
+
         response = {"ok": True}
         if path == "/api/scan":
             value = body.get("root", "")
@@ -184,6 +204,37 @@ class Handler(BaseHTTPRequestHandler):
             if root is None or not root.is_dir():
                 raise ValueError("Enter an existing photo folder.")
             self.server.start_scan(root)
+        elif path == "/api/face-ignored":
+            catalog.set_face_ignored(identifier("face_id"), boolean("ignored"))
+        elif path == "/api/confirm-face":
+            catalog.confirm_face(identifier("face_id"), identifier("person_id"))
+        elif path == "/api/photo-checked":
+            catalog.set_photo_checked(identifier("photo_id"), boolean("checked"))
+        elif path == "/api/tag-photo":
+            photo_id = identifier("photo_id")
+            person_id = identifier("person_id") if "person_id" in body else None
+            name = body.get("name")
+            if (person_id is None) == (name is None) or (name is not None and not isinstance(name, str)):
+                raise ValueError("Choose an existing person or enter a new name.")
+            thumbnail = preview(catalog.photo_path(photo_id), 192)
+            response.update(catalog.tag_photo(photo_id, person_id, name, thumbnail))
+        elif path == "/api/remove-photo-tag":
+            catalog.remove_photo_tag(identifier("face_id"))
+        elif path == "/api/regroup/apply":
+            token = body.get("token")
+            if not isinstance(token, str) or not token:
+                raise ValueError("Open a regroup preview before applying changes.")
+            response.update(catalog.regroup_apply(token, body.get("excluded_face_ids")))
+        elif path == "/api/guided/answer":
+            token = body.get("token")
+            answer = body.get("answer")
+            if not isinstance(token, str) or not token or answer not in ("yes", "no"):
+                raise ValueError("Choose Yes or No on the current face.")
+            response.update(catalog.guided_decide(
+                identifier("face_id"), identifier("person_id"), identifier("source_id"), token, answer,
+            ))
+        elif path == "/api/guided/undo":
+            response.update(catalog.guided_undo(identifier("decision_id")))
         elif path == "/api/rename":
             name = body.get("name")
             if not isinstance(name, str):
@@ -191,10 +242,16 @@ class Handler(BaseHTTPRequestHandler):
             catalog.rename(identifier("person_id"), name)
         elif path == "/api/merge":
             catalog.merge(identifier("keep_id"), identifier("other_id"))
+        elif path == "/api/merge-matches":
+            catalog.merge_matches(identifier("keep_id"), body.get("groups"))
+        elif path == "/api/merge-suggested-faces":
+            catalog.merge_suggested_faces(identifier("keep_id"), body.get("tier"), body.get("groups"))
         elif path == "/api/undo-merge":
             response["person_id"] = catalog.undo_merge()
         elif path == "/api/separate":
             response["person_id"] = catalog.separate(identifier("face_id"))
+        elif path == "/api/separate-faces":
+            response.update(catalog.separate_faces(identifier("person_id"), body.get("face_ids")))
         elif path == "/api/confirm":
             catalog.confirm(identifier("person_id"))
         else:
