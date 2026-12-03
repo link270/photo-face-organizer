@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f4ed">
+  <title>Family Faces · Photo Face Organizer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#people">
+        <span class="brand-icon" aria-hidden="true"><span></span></span>
+        <span>Family Faces</span>
+      </a>
+      <div class="masthead-actions">
+        <span class="local-label"><span class="local-dot" aria-hidden="true"></span> Local photo library</span>
+        <button class="button button-primary" id="open-scan" type="button" hidden>Scan folder</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Library information">
+      <section class="sidebar-section">
+        <h2>Library</h2>
+        <dl class="library-stats">
+          <div><dt>Photos</dt><dd id="stat-photos">–</dd></div>
+          <div><dt>Faces</dt><dd id="stat-faces">–</dd></div>
+          <div><dt>People groups</dt><dd id="stat-people">–</dd></div>
+          <div><dt>Photos to review</dt><dd id="stat-unreviewed">–</dd></div>
+          <div><dt>Photos without faces</dt><dd id="stat-no-faces">–</dd></div>
+        </dl>
+        <div class="folder" id="current-folder" hidden>
+          <span class="folder-label">Photo folder</span>
+          <span class="folder-path" id="root-path"></span>
+        </div>
+      </section>
+      <section class="sidebar-section">
+        <h2>Reports</h2>
+        <a class="sidebar-link" href="/api/reports/people.csv" download="people.csv">People summary <span aria-hidden="true">↓</span></a>
+        <a class="sidebar-link" href="/api/reports/appearances.csv" download="appearances.csv">Photo appearances <span aria-hidden="true">↓</span></a>
+      </section>
+      <section class="sidebar-section" id="undo-section" hidden>
+        <h2>Review history</h2>
+        <button class="sidebar-link" id="open-undo" type="button">Undo last merge <span aria-hidden="true">↶</span></button>
+      </section>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <div class="notice" id="scan-status" role="status" hidden>
+        <span class="notice-symbol" aria-hidden="true"></span>
+        <div><strong id="scan-title"></strong><p id="scan-message"></p></div>
+      </div>
+      <p id="page-message" class="page-message" role="status" hidden></p>
+      <div id="library-error" class="notice notice-error" role="alert" hidden>
+        <div><strong>Library unavailable</strong><p id="library-error-message"></p></div>
+        <button class="button button-secondary" id="retry-library" type="button">Try again</button>
+      </div>
+
+      <section id="people-view" aria-labelledby="people-title">
+        <div class="page-heading">
+          <h1 id="people-title" tabindex="-1">People</h1>
+          <p id="people-intro" hidden>Open a group to review its faces or give it a name.</p>
+        </div>
+        <p class="quiet-state" id="library-loading" role="status">Loading your library…</p>
+        <div class="empty-library" id="empty-library" hidden>
+          <div class="empty-illustration" aria-hidden="true">
+            <div class="picture picture-back"><span></span></div>
+            <div class="picture picture-front"><span></span></div>
+          </div>
+          <div class="empty-copy">
+            <h2 id="empty-title">Find the people in your photos</h2>
+            <p id="empty-description">Scan a folder on this computer to find faces and group likely matches for review.</p>
+            <button class="button button-primary" id="first-scan" type="button">Scan a photo folder <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+
+        <div id="people-browser" hidden>
+          <div class="browser-controls">
+            <fieldset class="filters">
+              <legend class="sr-only">Group filter</legend>
+              <label><input name="people-filter" type="radio" value="all" checked><span>All people</span></label>
+              <label><input name="people-filter" type="radio" value="review"><span>Needs review</span></label>
+              <label><input name="people-filter" type="radio" value="unnamed"><span>Unnamed</span></label>
+            </fieldset>
+            <div class="browser-fields">
+              <label class="search">
+                <span class="sr-only">Search groups</span><span class="search-icon" aria-hidden="true"></span>
+                <input id="people-search" type="search" placeholder="Search groups" autocomplete="off">
+              </label>
+              <label class="sort">
+                <span class="sr-only">Sort groups</span>
+                <select id="people-sort">
+                  <option value="photos">Most photos</option>
+                  <option value="name">Name</option>
+                  <option value="newest">Newest groups</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="result-count" id="people-count" role="status"></p>
+          <ul class="contact-sheet" id="people-grid"></ul>
+          <p class="quiet-state" id="no-results" hidden>No groups match these filters.</p>
+          <button class="button button-secondary load-more" id="more-people" type="button" hidden>Show more groups</button>
+        </div>
+      </section>
+
+      <section id="person-view" aria-labelledby="person-title" hidden>
+        <a class="back-link" href="#people"><span aria-hidden="true">←</span> All people</a>
+        <p class="quiet-state" id="person-loading" role="status">Loading this group…</p>
+        <p class="quiet-state" id="person-error" role="alert" hidden></p>
+        <div id="person-content" hidden>
+          <div class="person-heading">
+            <div class="page-heading">
+              <h1 id="person-title" tabindex="-1"></h1>
+              <p id="person-counts"></p>
+            </div>
+            <div class="person-actions">
+              <button class="button button-secondary" id="open-rename" type="button">Rename</button>
+              <button class="button button-secondary" id="open-merge" type="button">Merge groups</button>
+              <button class="button button-primary" id="confirm-group" type="button">Confirm group</button>
+            </div>
+          </div>
+          <div class="face-heading">
+            <h2>Faces</h2>
+            <p id="review-count"></p>
+          </div>
+          <ul class="contact-sheet face-grid" id="face-grid"></ul>
+          <button class="button button-secondary load-more" id="more-faces" type="button" hidden>Show more faces</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="scan-dialog" aria-labelledby="scan-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="scan-dialog-title">Scan a photo folder</h2>
+      <button class="close-button" data-close type="button" aria-label="Close scan dialog">×</button>
+    </div>
+    <p>Enter a folder path on this computer. Subfolders are included.</p>
+    <form id="scan-form">
+      <label class="field" for="scan-root">Photo folder</label>
+      <input id="scan-root" name="root" type="text" placeholder="C:\Users\You\Pictures" spellcheck="false" autocomplete="off" autofocus>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button">Cancel</button>
+        <button class="button button-primary" type="submit">Start scan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" aria-labelledby="rename-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="rename-dialog-title">Rename group</h2>
+      <button class="close-button" data-close type="button" aria-label="Close rename dialog">×</button>
+    </div>
+    <p>Leave the name blank to make the group unnamed.</p>
+    <form id="rename-form">
+      <label class="field" for="group-name">Name</label>
+      <input id="group-name" name="name" type="text" autocomplete="off" autofocus>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button">Cancel</button>
+        <button class="button button-primary" type="submit">Save name</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="merge-dialog" aria-labelledby="merge-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="merge-dialog-title">Merge groups</h2>
+      <button class="close-button" data-close type="button" aria-label="Close merge dialog">×</button>
+    </div>
+    <p>Combine groups when their faces belong to the same person.</p>
+    <form id="merge-form">
+      <div class="merge-keep" id="merge-keep"></div>
+      <label class="field" for="merge-target">Group to move</label>
+      <select id="merge-target" name="other_id" required autofocus></select>
+      <div class="merge-preview" id="merge-preview" hidden></div>
+      <p id="merge-direction" class="merge-direction"></p>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button">Cancel</button>
+        <button class="button button-primary" type="submit">Merge groups</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="separate-dialog" aria-labelledby="separate-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="separate-dialog-title">Separate face</h2>
+      <button class="close-button" data-close type="button" aria-label="Close separate dialog">×</button>
+    </div>
+    <p>Move this face into its own group.</p>
+    <form id="separate-form">
+      <div class="merge-preview" id="separate-preview"></div>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button" autofocus>Cancel</button>
+        <button class="button button-primary" type="submit">Separate face</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="undo-dialog" aria-labelledby="undo-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="undo-dialog-title">Undo last merge</h2>
+      <button class="close-button" data-close type="button" aria-label="Close undo dialog">×</button>
+    </div>
+    <p>Restore the group from the most recent merge.</p>
+    <form id="undo-form">
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" data-close type="button" autofocus>Cancel</button>
+        <button class="button button-primary" type="submit">Undo merge</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-title">
+    <div class="dialog-heading">
+      <h2 id="photo-title"></h2>
+      <button class="close-button" data-close type="button" aria-label="Close photo" autofocus>×</button>
+    </div>
+    <p class="photo-path" id="photo-path"></p>
+    <div class="photo-stage" id="photo-stage"></div>
+    <div class="dialog-actions"><a class="button button-secondary" id="open-photo" target="_blank" rel="noopener">Open photo in new tab <span aria-hidden="true">↗</span></a></div>
+  </dialog>
+</body>
+</html>

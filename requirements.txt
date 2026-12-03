@@ -1,0 +1,4 @@
+numpy>=1.26,<3
+opencv-python-headless>=4.11,<5
+Pillow>=11,<14
+pillow-heif>=1,<2
